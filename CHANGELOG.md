@@ -29,6 +29,21 @@ system; the internal system remains separate and unchanged.
   system are intentionally not part of this public instance.
 - All code, comments, documentation and instructions translated to English.
 
+## 0.2.0 — 2026-12-07
+
+### Added
+- Call recording support: `-Record:$true` on `Start-ProspectingCall.ps1` enables
+  Twilio call recording; after the call the completed recording is queried
+  (with retry) and downloaded as WAV to `data/recordings/<CallSid>.wav`.
+  Recording metadata (`recordingSid`, `recordingFile`) is part of the result.
+- Twilio client: `Get-TwilioCallRecordings`, `Save-TwilioRecording`.
+
+### Fixed
+- Supervisor crash on first log-mirror iteration: the loop variable `$record`
+  collided case-insensitively with the typed `[bool]$Record` parameter,
+  causing an InformationRecord-to-Boolean conversion error. Renamed to
+  `$infoRecord`.
+
 ## Planned (developed step by step within the submission period)
 
 - Prospect-respect feature: early hang-up detection (call ends shortly after
@@ -36,6 +51,10 @@ system; the internal system remains separate and unchanged.
   so rejected prospects are never called again during the cooldown.
 - Reporting: calls per day, durations, outcome counts and estimated cost.
 - Test campaign with documented results (also source material for the demo video).
-- Judge demo mode: outbound trigger to a judge-provided number.
+- Judge demo mode: outbound trigger to a judge-provided number. **In development:**
+  public website form (PitchCall page) → Azure Table queue `homepagepitchcalldemo` →
+  worker starts this agent (`Start-ProspectingCall.ps1`). Queueing with busy-line
+  handling (shared number, up to 7 minutes wait), country whitelist matching our
+  Twilio geo permissions, rate limits and number lookup. See README «Hosted judge demo».
 - Stability and cost tuning based on test campaign findings.
 - Architecture diagram and demo video (< 3 min, real end-to-end call).

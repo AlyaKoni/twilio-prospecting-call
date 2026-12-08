@@ -1,0 +1,20 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F1F5F9"/>
+    </linearGradient>
+  </defs>
+  <rect width="1500" height="1000" fill="url(#bg)"/>
+  <g transform="translate(560,224) scale(8)">
+    <path fill="#0F172A" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+  </g>
+  <g stroke="#F97316" stroke-width="14" fill="none" stroke-linecap="round">
+    <path d="M 812.4 277.6 A 60 60 0 0 1 812.4 362.4"/>
+    <path d="M 840.7 249.3 A 100 100 0 0 1 840.7 390.7" opacity="0.75"/>
+    <path d="M 869 221 A 140 140 0 0 1 869 419" opacity="0.5"/>
+  </g>
+  <text x="750" y="620" text-anchor="middle" font-family="Arial, 'Liberation Sans', sans-serif" font-size="130" font-weight="bold"><tspan fill="#0F172A">Pitch</tspan><tspan fill="#F97316">Call</tspan></text>
+  <text x="750" y="700" text-anchor="middle" font-family="Arial, 'Liberation Sans', sans-serif" font-size="34" letter-spacing="12" fill="#475569">AI PROSPECTING AGENT</text>
+  <text x="750" y="880" text-anchor="middle" font-family="Arial, 'Liberation Sans', sans-serif" font-size="30" fill="#94A3B8">Real phone calls &#183; Natural conversations &#183; Structured outcomes</text>
+</svg>

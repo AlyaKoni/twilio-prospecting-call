@@ -16,7 +16,8 @@ param(
     [Parameter(Mandatory = $false)][string]$InstructionsFile = "",
     [Parameter(Mandatory = $false)][string]$EnvFile = "",
     [Parameter(Mandatory = $false)][string]$DatabasePath = "",
-    [Parameter(Mandatory = $false)][bool]$DryRun = $false
+    [Parameter(Mandatory = $false)][bool]$DryRun = $false,
+    [Parameter(Mandatory = $false)][bool]$Record = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -264,7 +265,7 @@ $syncState["PreWarmedOpenAiWs"] = @{ WebSocket = $preWarmedWs; ConnectTask = $pr
 
 $startedAt = Get-Date
 Write-Host "Placing prospecting call to $To ..." -ForegroundColor Cyan
-$call = Start-TwilioCall -To $To -From $fromNumber -TwimlUrl $twimlUrl -AccountSid $accountSid -AuthToken $authToken -ApiBaseUrl $twilioApiBaseUrl
+$call = Start-TwilioCall -To $To -From $fromNumber -TwimlUrl $twimlUrl -AccountSid $accountSid -AuthToken $authToken -ApiBaseUrl $twilioApiBaseUrl -Record $Record
 $callSid = [string]$call.sid
 $syncState.CallSid = $callSid
 Write-Host "Call started. CallSid: $callSid" -ForegroundColor Green
@@ -276,8 +277,10 @@ $finalStatus = "unknown"
 $supervisorDeadline = (Get-Date).AddSeconds($callTimeoutSec + 60)
 while ((Get-Date) -lt $supervisorDeadline) {
     # Mirror listener/bridge log output to the console.
-    foreach ($record in $listenerPs.Streams.Information.ReadAll()) {
-        Write-Host "[bridge] $record"
+    # Note: loop variable must NOT be named $record — PowerShell variables are
+    # case-insensitive and $Record is the typed [bool] parameter.
+    foreach ($infoRecord in $listenerPs.Streams.Information.ReadAll()) {
+        Write-Host "[bridge] $infoRecord"
     }
 
     if ($syncState.Signal.Wait(5000)) { break }
@@ -314,6 +317,44 @@ try {
 }
 catch {
     Write-Host "Final status fetch failed: $($_.Exception.Message)" -ForegroundColor Yellow
+}
+
+# --- Recording download (when -Record:$true) ----------------------------------
+
+$recordingFile = ""
+$recordingSid = ""
+if ($Record -and -not [string]::IsNullOrWhiteSpace($callSid)) {
+    # Recordings need a few seconds to become available after the call ends.
+    $recording = $null
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        try {
+            $recordings = Get-TwilioCallRecordings -CallSid $callSid -AccountSid $accountSid -AuthToken $authToken -ApiBaseUrl $twilioApiBaseUrl
+            $recording = @($recordings.recordings) | Select-Object -First 1
+            if ($null -ne $recording -and [string]$recording.status -eq "completed") { break }
+            $recording = $null
+        }
+        catch {
+            Write-Host "Recording query failed (attempt $attempt): $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+        Start-Sleep -Seconds 5
+    }
+    if ($null -ne $recording) {
+        $recordingSid = [string]$recording.sid
+        $recordingDir = Join-Path $repoRoot "data/recordings"
+        if (-not (Test-Path $recordingDir)) { $null = New-Item -ItemType Directory -Path $recordingDir -Force }
+        $recordingFile = Join-Path $recordingDir "$callSid.wav"
+        try {
+            Save-TwilioRecording -RecordingSid $recordingSid -AccountSid $accountSid -AuthToken $authToken -ApiBaseUrl $twilioApiBaseUrl -OutFile $recordingFile
+            Write-Host "Recording saved: $recordingFile" -ForegroundColor Green
+        }
+        catch {
+            Write-Host "Recording download failed: $($_.Exception.Message)" -ForegroundColor Yellow
+            $recordingFile = ""
+        }
+    }
+    else {
+        Write-Host "No completed recording found for this call." -ForegroundColor Yellow
+    }
 }
 
 $bridgeResult = $syncState.LastResult
@@ -376,4 +417,6 @@ Write-Host "Call finished: outcome=$outcome status=$finalStatus duration=$($dura
     attributes  = $attributes
     transcript  = $transcript
     recordId    = $recordId
+    recordingSid = $recordingSid
+    recordingFile = $recordingFile
 }

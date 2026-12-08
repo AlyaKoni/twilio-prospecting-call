@@ -67,7 +67,9 @@ function Start-TwilioCall {
     }
     if ($Record) {
         $formFields["Record"] = "true"
-        $formFields["RecordingStatusCallback"] = $StatusCallbackUrl
+        if (-not [string]::IsNullOrWhiteSpace($StatusCallbackUrl)) {
+            $formFields["RecordingStatusCallback"] = $StatusCallbackUrl
+        }
     }
 
     $resp = Invoke-TwilioApi -Uri $uri -AccountSid $AccountSid -AuthToken $AuthToken -Method Post -FormFields $formFields
@@ -131,6 +133,35 @@ function Get-TwilioSignedUrlCandidates {
         Write-Verbose "URL variant generation failed (ignored): $($_.Exception.Message)"
     }
     return $candidates
+}
+
+function Get-TwilioCallRecordings {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$CallSid,
+        [Parameter(Mandatory = $true)][string]$AccountSid,
+        [Parameter(Mandatory = $true)][string]$AuthToken,
+        [Parameter(Mandatory = $false)][string]$ApiBaseUrl = "https://api.twilio.com"
+    )
+
+    $uri = "$($ApiBaseUrl.TrimEnd('/'))/2010-04-01/Accounts/$AccountSid/Recordings.json?CallSid=$CallSid"
+    return Invoke-TwilioApi -Uri $uri -AccountSid $AccountSid -AuthToken $AuthToken -Method Get
+}
+
+function Save-TwilioRecording {
+    # Downloads a completed recording as WAV (16-bit PCM, 8 kHz mono by default).
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$RecordingSid,
+        [Parameter(Mandatory = $true)][string]$AccountSid,
+        [Parameter(Mandatory = $true)][string]$AuthToken,
+        [Parameter(Mandatory = $true)][string]$OutFile,
+        [Parameter(Mandatory = $false)][string]$ApiBaseUrl = "https://api.twilio.com"
+    )
+
+    $uri = "$($ApiBaseUrl.TrimEnd('/'))/2010-04-01/Accounts/$AccountSid/Recordings/$RecordingSid.wav"
+    $headers = Get-TwilioAuthHeader -AccountSid $AccountSid -AuthToken $AuthToken
+    Invoke-WebRequest -Uri $uri -Headers $headers -OutFile $OutFile -TimeoutSec 120
 }
 
 function Test-TwilioRequestSignature {

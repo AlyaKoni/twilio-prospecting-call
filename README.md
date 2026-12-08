@@ -1,5 +1,7 @@
 ﻿# twilio-prospecting-call
 
+![PitchCall — AI Prospecting Agent](media/hero.png)
+
 **Autonomous AI prospecting agent: real outbound phone calls with natural real-time voice (Twilio Media Streams + OpenAI Realtime), structured outcomes in SQLite.**
 
 Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/) (Track 1: The Voice AI Agent). Extracted and rebuilt as a standalone open-source project from a production internal system during the hackathon submission period — see [CHANGELOG.md](CHANGELOG.md).
@@ -65,9 +67,29 @@ pwsh -File src/Start-ProspectingCall.ps1 -To "+15551234567" -DryRun:$true
 
 # Place a prospecting call
 pwsh -File src/Start-ProspectingCall.ps1 -To "+15551234567"
+
+# Place a call and record it (WAV downloaded to data/recordings/ after the call).
+# Only record with the prospect's consent and follow local law; the agent
+# discloses its AI nature, but recording consent is the operator's duty.
+pwsh -File src/Start-ProspectingCall.ps1 -To "+15551234567" -Record:$true
 ```
 
 Each call returns an object with `callSid`, `outcome` (`connected`, `no-answer`, `busy`, `failed`, `canceled`), `durationSec`, extracted `attributes` and `transcript`, and persists a record in `data/calls.db`.
+
+## Hosted judge demo
+
+A public web form lets anyone (including hackathon judges) request a live call from the agent:
+
+1. Open the PitchCall demo page on our website (rolling out with the hackathon submission), enter a phone number and consent to the automated call.
+2. The request is queued in an Azure Table; a worker on our host picks it up and starts `src/Start-ProspectingCall.ps1` with your number — the exact code in this repository.
+3. The agent calls you from +41 44 505 62 92 (Switzerland).
+
+Notes:
+
+- **It can take up to 7 minutes for the call to arrive.** The phone line is shared with other live demos; requests are queued and served first-in-first-out, and the worker waits until no other call is active.
+- Supported countries (Twilio geo permissions): US/Canada, UK, Germany, France, Switzerland, Australia, Japan, India, Brazil, Israel.
+- Abuse protection: per-IP and per-number rate limits, Twilio number lookup, duplicate-request cleanup, daily call cap.
+- Until the hosted page is live, use the quickstart above — it is the same agent.
 
 ## Compliance notes
 
@@ -75,7 +97,7 @@ Automated outbound calling is regulated. This project is built consent-first:
 
 - Only call numbers you are legally allowed to call (opt-in / existing business relationship where required).
 - The agent discloses that it is an AI at the start of every call.
-- Call recording is **off** by default. If you enable recording, inform the prospect and follow local law.
+- Call recording is **off** by default. Enable it per call with `-Record:$true` only with the prospect's consent; inform the prospect and follow local law.
 - You are responsible for telecom and privacy compliance in your jurisdiction (e.g. Swiss UWG / EU GDPR / US TCPA).
 
 ## Project structure

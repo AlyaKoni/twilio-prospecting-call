@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Arial, 'Liberation Sans', sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="1" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1500" height="1000" fill="url(#bg)"/>
+  <g transform="translate(150,240) scale(6)">
+    <path fill="#E2E8F0" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+  </g>
+  <g stroke="#38BDF8" stroke-width="11" fill="none" stroke-linecap="round">
+    <path d="M 330 275 A 45 45 0 0 1 330 339"/>
+    <path d="M 351 254 A 75 75 0 0 1 351 360" opacity="0.75"/>
+    <path d="M 372 233 A 105 105 0 0 1 372 381" opacity="0.5"/>
+  </g>
+  <text x="520" y="330" font-size="110" font-weight="bold"><tspan fill="#F8FAFC">Pitch</tspan><tspan fill="#38BDF8">Call</tspan></text>
+  <text x="524" y="400" font-size="30" letter-spacing="8" fill="#94A3B8">AI PROSPECTING AGENT</text>
+
+  <text x="150" y="560" font-size="34" font-weight="bold" fill="#F8FAFC">Open source &#183; MIT licensed</text>
+  <text x="150" y="620" font-size="30" fill="#7DD3FC">github.com/AlyaKoni/twilio-prospecting-call</text>
+
+  <text x="150" y="720" font-size="26" fill="#94A3B8">Next: early hang-up respect (do-not-call cooldown) &#183; cost &amp; call reporting</text>
+  <text x="150" y="765" font-size="26" fill="#94A3B8">judge demo mode &#183; more languages</text>
+
+  <text x="150" y="880" font-size="24" fill="#64748B">Built for the Twilio Voice AI Hackathon &#183; Twilio Media Streams + OpenAI Realtime</text>
+</svg>
