@@ -76,11 +76,28 @@ pwsh -File src/Start-ProspectingCall.ps1 -To "+15551234567" -Record:$true
 
 Each call returns an object with `callSid`, `outcome` (`connected`, `no-answer`, `busy`, `failed`, `canceled`), `durationSec`, extracted `attributes` and `transcript`, and persists a record in `data/calls.db`.
 
+## Reporting
+
+`src/Get-CallReport.ps1` aggregates the SQLite call store into a daily report: calls per day, talk time, outcome counts, interest distribution (from the extracted attributes), short calls without prospect speech, and **estimated cost** (Twilio + OpenAI Realtime) per call and per interested prospect.
+
+```powershell
+# Object output (last 30 days)
+pwsh -File src/Get-CallReport.ps1
+
+# Markdown report (e.g. for documentation/screenshots), last 7 days
+pwsh -File src/Get-CallReport.ps1 -Days 7 -AsMarkdown
+
+# Machine-readable JSON
+pwsh -File src/Get-CallReport.ps1 -AsJson
+```
+
+Cost rates are estimates in USD per billed minute and configurable via parameters or environment variables (`TWILIO_COST_PER_MIN_USD`, `OPENAI_REALTIME_COST_PER_MIN_USD`; defaults 0.014 and 0.30). Set them to match your account, region and model.
+
 ## Hosted judge demo
 
 A public web form lets anyone (including hackathon judges) request a live call from the agent:
 
-1. Open the PitchCall demo page on our website (rolling out with the hackathon submission), enter a phone number and consent to the automated call.
+1. Open the PitchCall demo page: **https://alyaconsulting.ch/Solutions/PitchCall** — enter a phone number and consent to the automated call.
 2. The request is queued in an Azure Table; a worker on our host picks it up and starts `src/Start-ProspectingCall.ps1` with your number — the exact code in this repository.
 3. The agent calls you from +41 44 505 62 92 (Switzerland).
 
@@ -89,7 +106,7 @@ Notes:
 - **It can take up to 7 minutes for the call to arrive.** The phone line is shared with other live demos; requests are queued and served first-in-first-out, and the worker waits until no other call is active.
 - Supported countries (Twilio geo permissions): US/Canada, UK, Germany, France, Switzerland, Australia, Japan, India, Brazil, Israel.
 - Abuse protection: per-IP and per-number rate limits, Twilio number lookup, duplicate-request cleanup, daily call cap.
-- Until the hosted page is live, use the quickstart above — it is the same agent.
+- The hosted demo is live; the quickstart above runs the same agent on your own infrastructure.
 
 ## Compliance notes
 

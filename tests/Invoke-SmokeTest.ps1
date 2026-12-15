@@ -89,6 +89,46 @@ Assert-True (Test-TwilioRequestSignature -Url $portUrl -FormFields $sigFields -S
 $defaultPortSig = Get-KnownAnswerSignature -ForUrl "https://example.com:443/twiml" -Fields $sigFields -Token $token
 Assert-True (Test-TwilioRequestSignature -Url $sigUrl -FormFields $sigFields -Signature $defaultPortSig -AuthToken $token) "signature with explicit default port accepted"
 
+# 7. Call report (aggregation, interest extraction, cost estimation, markdown)
+$reportScript = Join-Path $repoRoot "src/Get-CallReport.ps1"
+$dbReport = Join-Path ([System.IO.Path]::GetTempPath()) "pitchcall-report-$([guid]::NewGuid().ToString("N")).db"
+try {
+    Initialize-CallStore -DatabasePath $dbReport
+    $nowIso = (Get-Date).ToString("o")
+    $null = Add-CallRecord -DatabasePath $dbReport -Record @{
+        callSid = "CA_r1"; toNumber = "+15551234567"; fromNumber = "+15550000000"
+        startedAt = $nowIso; endedAt = $nowIso; durationSec = 42; status = "completed"
+        outcome = "connected"; prospectSpoke = $true; transcript = "user: Yes"
+        attributes = '{"interest":{"value":"interested","timestamp":"2026-12-15T00:00:00Z"}}'; notes = ""
+    }
+    $null = Add-CallRecord -DatabasePath $dbReport -Record @{
+        callSid = "CA_r2"; toNumber = "+15551234568"; fromNumber = "+15550000000"
+        startedAt = $nowIso; endedAt = $nowIso; durationSec = 8; status = "completed"
+        outcome = "connected"; prospectSpoke = $false; transcript = ""; attributes = "{}"; notes = ""
+    }
+    $null = Add-CallRecord -DatabasePath $dbReport -Record @{
+        callSid = "CA_r3"; toNumber = "+15551234569"; fromNumber = "+15550000000"
+        startedAt = $nowIso; endedAt = $nowIso; durationSec = 0; status = "no-answer"
+        outcome = "no-answer"; prospectSpoke = $false; transcript = ""; attributes = ""; notes = ""
+    }
+    $reportJson = (& pwsh -NoLogo -NoProfile -File $reportScript -DatabasePath $dbReport -Days 30 -AsJson -TwilioCostPerMinUsd 0.01 -OpenAiCostPerMinUsd 0.29) -join ""
+    $reportObj = $reportJson | ConvertFrom-Json
+    Assert-True ($reportObj.Totals.calls -eq 3) "report totals calls = 3"
+    Assert-True ($reportObj.Totals.connected -eq 2) "report connected = 2"
+    Assert-True ($reportObj.Totals.shortNoSpeech -eq 1) "report short-no-speech = 1"
+    Assert-True ($reportObj.Totals.totalDurationSec -eq 50) "report talk time = 50s"
+    Assert-True ($reportObj.Totals.costUsd -eq 0.25) "report estimated cost = 0.25 USD (50s at 0.30/min)"
+    Assert-True ($reportObj.Totals.costPerInterestedUsd -eq 0.25) "report cost per interested = 0.25 USD"
+    Assert-True ($reportObj.Interest.interested -eq 1) "report interest extraction (wrapped value)"
+    Assert-True (@($reportObj.Daily).Count -eq 1) "report daily grouping"
+    $reportMd = & pwsh -NoLogo -NoProfile -File $reportScript -DatabasePath $dbReport -Days 30 -AsMarkdown -TwilioCostPerMinUsd 0.01 -OpenAiCostPerMinUsd 0.29
+    Assert-True (([string]$reportMd) -match "\| Day \| Calls \|") "report markdown table rendered"
+    Assert-True (([string]$reportMd) -match "3 calls, 2 connected") "report markdown totals rendered"
+}
+finally {
+    Remove-Item $dbReport -ErrorAction SilentlyContinue
+}
+
 if ($failures.Count -gt 0) {
     Write-Host "$($failures.Count) smoke test(s) FAILED." -ForegroundColor Red
     exit 1

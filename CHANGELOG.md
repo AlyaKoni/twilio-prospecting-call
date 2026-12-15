@@ -44,12 +44,26 @@ system; the internal system remains separate and unchanged.
   causing an InformationRecord-to-Boolean conversion error. Renamed to
   `$infoRecord`.
 
+## 0.3.0 — 2026-12-15
+
+### Added
+- Call and cost reporting (`src/Get-CallReport.ps1`): daily aggregation of calls,
+  talk time, outcome counts, interest distribution from extracted attributes,
+  short-call metric (connected <=12s without prospect speech), and estimated
+  cost (Twilio + OpenAI Realtime) per connected call and per interested
+  prospect. Output as object, Markdown (`-AsMarkdown`) or JSON (`-AsJson`).
+  Cost rates configurable via parameters or `TWILIO_COST_PER_MIN_USD` /
+  `OPENAI_REALTIME_COST_PER_MIN_USD` (documented estimates).
+- Smoke tests for the report (aggregation, wrapped interest extraction, cost
+  math, Markdown rendering); suite now 24 checks.
+
 ## Planned (developed step by step within the submission period)
 
 - Prospect-respect feature: early hang-up detection (call ends shortly after
   the greeting without prospect speech) with a do-not-call list and cooldown,
   so rejected prospects are never called again during the cooldown.
 - Reporting: calls per day, durations, outcome counts and estimated cost.
+  **Done in 0.3.0** (`Get-CallReport.ps1`).
 - Test campaign with documented results (also source material for the demo video).
 - Judge demo mode: outbound trigger to a judge-provided number. **In development:**
   public website form (PitchCall page) → Azure Table queue `homepagepitchcalldemo` →
