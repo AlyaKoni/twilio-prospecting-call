@@ -97,10 +97,10 @@ foreach ($callRow in $allRows) {
 }
 
 # --- Aggregate ---
-$outcomeNames = @("connected", "no-answer", "busy", "failed", "canceled")
+$outcomeNames = @("connected", "no-answer", "busy", "failed", "canceled", "early-hangup")
 $dailyMap = [ordered]@{}
 $interestCounts = @{}
-$totalCalls = 0; $totalConnected = 0; $totalDuration = 0; $shortNoSpeech = 0
+$totalCalls = 0; $totalConnected = 0; $totalDuration = 0; $shortNoSpeech = 0; $totalEarlyHangup = 0
 foreach ($aggRow in $rows) {
     $totalCalls++
     $totalDuration += $aggRow.durationSec
@@ -108,10 +108,11 @@ foreach ($aggRow in $rows) {
         $totalConnected++
         if ($aggRow.durationSec -le 12 -and -not $aggRow.spoke) { $shortNoSpeech++ }
     }
+    if ($aggRow.outcome -eq "early-hangup") { $totalEarlyHangup++ }
     if (-not $interestCounts.ContainsKey($aggRow.interest)) { $interestCounts[$aggRow.interest] = 0 }
     $interestCounts[$aggRow.interest]++
     if (-not $dailyMap.Contains($aggRow.day)) {
-        $dailyMap[$aggRow.day] = [ordered]@{ day = $aggRow.day; calls = 0; connected = 0; "no-answer" = 0; busy = 0; failed = 0; canceled = 0; other = 0; totalDurationSec = 0; costUsd = 0.0 }
+        $dailyMap[$aggRow.day] = [ordered]@{ day = $aggRow.day; calls = 0; connected = 0; "early-hangup" = 0; "no-answer" = 0; busy = 0; failed = 0; canceled = 0; other = 0; totalDurationSec = 0; costUsd = 0.0 }
     }
     $dayEntry = $dailyMap[$aggRow.day]
     $dayEntry.calls++
@@ -131,6 +132,8 @@ $interestedCount = 0
 if ($interestCounts.ContainsKey("interested")) { $interestedCount = $interestCounts["interested"] }
 $costPerInterested = if ($interestedCount -gt 0) { [math]::Round($totalCost / $interestedCount, 2) } else { $null }
 
+$dncActive = @(Get-DncList -DatabasePath $DatabasePath)
+
 $report = [pscustomobject]@{
     Since             = $since.ToString("yyyy-MM-dd")
     Days              = $Days
@@ -140,6 +143,7 @@ $report = [pscustomobject]@{
     Totals            = [pscustomobject]@{
         calls                = $totalCalls
         connected            = $totalConnected
+        earlyHangups         = $totalEarlyHangup
         shortNoSpeech        = $shortNoSpeech
         connectRatePct       = $connectRate
         totalDurationSec     = $totalDuration
@@ -149,6 +153,7 @@ $report = [pscustomobject]@{
         costPerInterestedUsd = $costPerInterested
         skippedNoDate        = $skippedNoDate
     }
+    BlockedNumbers    = $dncActive.Count
 }
 
 if ($AsJson -and $AsMarkdown) { throw "Use either -AsJson or -AsMarkdown, not both." }
@@ -167,16 +172,17 @@ if (-not $AsMarkdown) {
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add("# PitchCall report (last $($Days) day(s), since $($report.Since))")
 $lines.Add("")
-$lines.Add("| Day | Calls | Connected | No answer | Busy | Failed | Canceled | Talk (s) | Est. cost (USD) |")
-$lines.Add("|---|---|---|---|---|---|---|---|---|")
+$lines.Add("| Day | Calls | Connected | Early hang-up | No answer | Busy | Failed | Canceled | Talk (s) | Est. cost (USD) |")
+$lines.Add("|---|---|---|---|---|---|---|---|---|---|")
 foreach ($dayRow in $daily) {
-    $lines.Add("| $($dayRow.day) | $($dayRow.calls) | $($dayRow.connected) | $($dayRow.'no-answer') | $($dayRow.busy) | $($dayRow.failed) | $($dayRow.canceled) | $($dayRow.totalDurationSec) | $($dayRow.costUsd) |")
+    $lines.Add("| $($dayRow.day) | $($dayRow.calls) | $($dayRow.connected) | $($dayRow.'early-hangup') | $($dayRow.'no-answer') | $($dayRow.busy) | $($dayRow.failed) | $($dayRow.canceled) | $($dayRow.totalDurationSec) | $($dayRow.costUsd) |")
 }
 $lines.Add("")
 $totals = $report.Totals
-$lines.Add("**Totals:** $($totals.calls) calls, $($totals.connected) connected ($($totals.connectRatePct)%), $($totals.totalDurationSec)s talk time, avg $($totals.avgDurationSec)s per connected call.")
+$lines.Add("**Totals:** $($totals.calls) calls, $($totals.connected) connected ($($totals.connectRatePct)%), $($totals.earlyHangups) early hang-up(s), $($totals.totalDurationSec)s talk time, avg $($totals.avgDurationSec)s per connected call.")
 $lines.Add("**Estimated cost:** $($totals.costUsd) USD total, $($totals.costPerConnectedUsd) USD per connected call$(if ($null -ne $totals.costPerInterestedUsd) { ", $($totals.costPerInterestedUsd) USD per interested prospect" }).")
 $lines.Add("**Short calls without prospect speech (<=12s):** $($totals.shortNoSpeech)")
+$lines.Add("**Do-not-call list:** $($report.BlockedNumbers) active number(s) in cooldown.")
 $interestParts = @($interestCounts.GetEnumerator() | Sort-Object -Property Value -Descending | ForEach-Object { "$($_.Key): $($_.Value)" })
 $lines.Add("**Interest distribution:** $(if ($interestParts.Count -gt 0) { $interestParts -join ', ' } else { 'n/a' })")
 $lines.Add("")

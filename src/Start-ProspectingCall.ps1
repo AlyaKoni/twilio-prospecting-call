@@ -68,6 +68,8 @@ $runtimeWarningSec = [int](Get-ConfigValue "RUNTIME_WARNING_SEC" "210")
 $silenceTimeoutSec = [int](Get-ConfigValue "SILENCE_TIMEOUT_SEC" "20")
 $callTimeoutSec = [int](Get-ConfigValue "CALL_TIMEOUT_SEC" "600")
 $bargeDetection = (Get-ConfigValue "BARGE_DETECTION" "true") -eq "true"
+$dncCooldownDays = [int](Get-ConfigValue "DNC_COOLDOWN_DAYS" "30")
+$earlyHangupMaxSec = [int](Get-ConfigValue "EARLY_HANGUP_MAX_SEC" "12")
 
 $missing = @()
 if ([string]::IsNullOrWhiteSpace($accountSid)) { $missing += "TWILIO_ACCOUNT_SID" }
@@ -85,6 +87,23 @@ if (-not $To.StartsWith("+")) {
 # --- Store --------------------------------------------------------------------
 
 Initialize-CallStore -DatabasePath $DatabasePath
+Initialize-DncStore -DatabasePath $DatabasePath
+
+# --- Do-not-call check (prospect respect) -------------------------------------
+# Numbers with a recent early hang-up are not called again during the cooldown.
+$dncBlock = Get-DncBlock -DatabasePath $DatabasePath -Number $To
+if ($null -ne $dncBlock) {
+    Write-Host "Number $To is on the do-not-call list until $($dncBlock.blockedUntil) (reason: $($dncBlock.reason)). No call placed." -ForegroundColor Yellow
+    [pscustomobject]@{
+        callSid = ""; to = $To; outcome = "do-not-call"; status = "blocked"
+        durationSec = 0
+        attributes = @{}
+        transcript = ""
+        dncReason = [string]$dncBlock.reason
+        dncBlockedUntil = [string]$dncBlock.blockedUntil
+    }
+    return
+}
 
 # --- Instructions and conversation config ------------------------------------
 
@@ -368,11 +387,16 @@ if ($null -ne $bridgeResult) {
 }
 $prospectSpoke = ($transcript -match "(?m)^user:")
 
-$outcome = "connected"
-if ($finalStatus -eq "failed") { $outcome = "failed" }
-elseif ($finalStatus -eq "busy") { $outcome = "busy" }
-elseif ($finalStatus -eq "no-answer") { $outcome = "no-answer" }
-elseif ($finalStatus -eq "canceled") { $outcome = "canceled" }
+$outcome = Resolve-CallOutcome -FinalStatus $finalStatus -DurationSec $durationSec -ProspectSpoke $prospectSpoke -EarlyHangupMaxSec $earlyHangupMaxSec
+
+# Early hang-up: respect the prospect's decision, block the number for the
+# configured cooldown so it is never called again during that period.
+$dncBlockedUntil = ""
+if ($outcome -eq "early-hangup") {
+    $dncReason = "early-hangup: call ended within $($earlyHangupMaxSec)s without prospect speech"
+    $dncBlockedUntil = Add-DncEntry -DatabasePath $DatabasePath -Number $To -Reason $dncReason -CooldownDays $dncCooldownDays -CallSid $callSid
+    Write-Host "Early hang-up detected. Number added to the do-not-call list for $dncCooldownDays day(s) (until $dncBlockedUntil)." -ForegroundColor Yellow
+}
 
 $notes = @()
 if (-not [string]::IsNullOrWhiteSpace($callError)) { $notes += "Twilio error_code: $callError" }
@@ -419,4 +443,5 @@ Write-Host "Call finished: outcome=$outcome status=$finalStatus duration=$($dura
     recordId    = $recordId
     recordingSid = $recordingSid
     recordingFile = $recordingFile
+    dncBlockedUntil = $dncBlockedUntil
 }

@@ -57,11 +57,28 @@ system; the internal system remains separate and unchanged.
 - Smoke tests for the report (aggregation, wrapped interest extraction, cost
   math, Markdown rendering); suite now 24 checks.
 
+## 0.4.0 — 2026-12-16
+
+### Added
+- Prospect-respect feature: early hang-up detection and do-not-call cooldown.
+  - Calls ending within `EARLY_HANGUP_MAX_SEC` (default 12s) without prospect
+    speech are classified as `early-hangup` (`Resolve-CallOutcome` in
+    `src/lib/CallStore.ps1`).
+  - Do-not-call list in SQLite (`do_not_call` table): `Initialize-DncStore`,
+    `Add-DncEntry`, `Get-DncBlock`, `Get-DncList`. Early hang-ups block the
+    number for `DNC_COOLDOWN_DAYS` (default 30); the entry script checks the
+    list before dialing and returns `outcome=do-not-call` (no call placed)
+    while the cooldown is active.
+  - Call report: early hang-up column/count and active do-not-call count.
+  - Smoke tests for classification, DNC block/expiry/replace and report
+    integration; suite now 40 checks.
+
 ## Planned (developed step by step within the submission period)
 
 - Prospect-respect feature: early hang-up detection (call ends shortly after
   the greeting without prospect speech) with a do-not-call list and cooldown,
   so rejected prospects are never called again during the cooldown.
+  **Done in 0.4.0.**
 - Reporting: calls per day, durations, outcome counts and estimated cost.
   **Done in 0.3.0** (`Get-CallReport.ps1`).
 - Test campaign with documented results (also source material for the demo video).

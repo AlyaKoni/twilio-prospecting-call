@@ -111,22 +111,62 @@ try {
         startedAt = $nowIso; endedAt = $nowIso; durationSec = 0; status = "no-answer"
         outcome = "no-answer"; prospectSpoke = $false; transcript = ""; attributes = ""; notes = ""
     }
+    $null = Add-CallRecord -DatabasePath $dbReport -Record @{
+        callSid = "CA_r4"; toNumber = "+15551234570"; fromNumber = "+15550000000"
+        startedAt = $nowIso; endedAt = $nowIso; durationSec = 8; status = "completed"
+        outcome = "early-hangup"; prospectSpoke = $false; transcript = ""; attributes = "{}"; notes = ""
+    }
+    Initialize-DncStore -DatabasePath $dbReport
+    $null = Add-DncEntry -DatabasePath $dbReport -Number "+15551234570" -Reason "early-hangup test" -CooldownDays 30 -CallSid "CA_r4"
     $reportJson = (& pwsh -NoLogo -NoProfile -File $reportScript -DatabasePath $dbReport -Days 30 -AsJson -TwilioCostPerMinUsd 0.01 -OpenAiCostPerMinUsd 0.29) -join ""
     $reportObj = $reportJson | ConvertFrom-Json
-    Assert-True ($reportObj.Totals.calls -eq 3) "report totals calls = 3"
+    Assert-True ($reportObj.Totals.calls -eq 4) "report totals calls = 4"
     Assert-True ($reportObj.Totals.connected -eq 2) "report connected = 2"
+    Assert-True ($reportObj.Totals.earlyHangups -eq 1) "report early hang-ups = 1"
     Assert-True ($reportObj.Totals.shortNoSpeech -eq 1) "report short-no-speech = 1"
-    Assert-True ($reportObj.Totals.totalDurationSec -eq 50) "report talk time = 50s"
-    Assert-True ($reportObj.Totals.costUsd -eq 0.25) "report estimated cost = 0.25 USD (50s at 0.30/min)"
-    Assert-True ($reportObj.Totals.costPerInterestedUsd -eq 0.25) "report cost per interested = 0.25 USD"
+    Assert-True ($reportObj.Totals.totalDurationSec -eq 58) "report talk time = 58s"
+    Assert-True ($reportObj.Totals.costUsd -eq 0.29) "report estimated cost = 0.29 USD (58s at 0.30/min)"
+    Assert-True ($reportObj.Totals.costPerInterestedUsd -eq 0.29) "report cost per interested = 0.29 USD"
     Assert-True ($reportObj.Interest.interested -eq 1) "report interest extraction (wrapped value)"
+    Assert-True ($reportObj.BlockedNumbers -eq 1) "report do-not-call count = 1"
     Assert-True (@($reportObj.Daily).Count -eq 1) "report daily grouping"
     $reportMd = & pwsh -NoLogo -NoProfile -File $reportScript -DatabasePath $dbReport -Days 30 -AsMarkdown -TwilioCostPerMinUsd 0.01 -OpenAiCostPerMinUsd 0.29
     Assert-True (([string]$reportMd) -match "\| Day \| Calls \|") "report markdown table rendered"
-    Assert-True (([string]$reportMd) -match "3 calls, 2 connected") "report markdown totals rendered"
+    Assert-True (([string]$reportMd) -match "4 calls, 2 connected") "report markdown totals rendered"
+    Assert-True (([string]$reportMd) -match "Do-not-call list:\*\* 1") "report markdown DNC line rendered"
 }
 finally {
     Remove-Item $dbReport -ErrorAction SilentlyContinue
+}
+
+# 8. Outcome classification (early hang-up detection)
+Assert-True ((Resolve-CallOutcome -FinalStatus "completed" -DurationSec 8 -ProspectSpoke $false) -eq "early-hangup") "early hang-up classified (8s, no speech)"
+Assert-True ((Resolve-CallOutcome -FinalStatus "completed" -DurationSec 8 -ProspectSpoke $true) -eq "connected") "short call with speech stays connected"
+Assert-True ((Resolve-CallOutcome -FinalStatus "completed" -DurationSec 60 -ProspectSpoke $false) -eq "connected") "long silent call stays connected"
+Assert-True ((Resolve-CallOutcome -FinalStatus "completed" -DurationSec 12 -ProspectSpoke $false) -eq "early-hangup") "threshold is inclusive (12s)"
+Assert-True ((Resolve-CallOutcome -FinalStatus "failed" -DurationSec 5 -ProspectSpoke $false) -eq "failed") "failed status wins over early hang-up"
+Assert-True ((Resolve-CallOutcome -FinalStatus "no-answer" -DurationSec 0 -ProspectSpoke $false) -eq "no-answer") "no-answer preserved"
+
+# 9. Do-not-call store (block, expiry, replace, active list)
+$dbDnc = Join-Path ([System.IO.Path]::GetTempPath()) "pitchcall-dnc-$([guid]::NewGuid().ToString("N")).db"
+try {
+    Initialize-CallStore -DatabasePath $dbDnc
+    Initialize-DncStore -DatabasePath $dbDnc
+    $dncUntil = Add-DncEntry -DatabasePath $dbDnc -Number "+15551234567" -Reason "early-hangup test" -CooldownDays 30 -CallSid "CA_dnc"
+    Assert-True (-not [string]::IsNullOrWhiteSpace($dncUntil)) "DNC entry returns blockedUntil"
+    $block = Get-DncBlock -DatabasePath $dbDnc -Number "+15551234567"
+    Assert-True ($null -ne $block -and $block.reason -eq "early-hangup test") "DNC block active with reason"
+    Assert-True (@(Get-DncList -DatabasePath $dbDnc).Count -eq 1) "DNC active list = 1"
+    $null = Add-DncEntry -DatabasePath $dbDnc -Number "+15559999999" -Reason "expired test" -CooldownDays 0
+    Assert-True ($null -eq (Get-DncBlock -DatabasePath $dbDnc -Number "+15559999999")) "expired cooldown not blocking"
+    Assert-True (@(Get-DncList -DatabasePath $dbDnc).Count -eq 1) "expired entry excluded from active list"
+    $null = Add-DncEntry -DatabasePath $dbDnc -Number "+15551234567" -Reason "updated reason" -CooldownDays 30
+    $block2 = Get-DncBlock -DatabasePath $dbDnc -Number "+15551234567"
+    Assert-True ($block2.reason -eq "updated reason") "DNC entry replaced on re-block"
+    Assert-True ($null -eq (Get-DncBlock -DatabasePath $dbDnc -Number "+15550000000")) "unknown number not blocked"
+}
+finally {
+    Remove-Item $dbDnc -ErrorAction SilentlyContinue
 }
 
 if ($failures.Count -gt 0) {

@@ -93,6 +93,17 @@ pwsh -File src/Get-CallReport.ps1 -AsJson
 
 Cost rates are estimates in USD per billed minute and configurable via parameters or environment variables (`TWILIO_COST_PER_MIN_USD`, `OPENAI_REALTIME_COST_PER_MIN_USD`; defaults 0.014 and 0.30). Set them to match your account, region and model.
 
+## Prospect respect: early hang-up detection and do-not-call cooldown
+
+The agent respects a prospect's decision to end the conversation:
+
+- If a call ends within `EARLY_HANGUP_MAX_SEC` seconds (default 12) **without the prospect ever speaking** — e.g. someone hangs up right after the AI greeting — the outcome is classified as `early-hangup`.
+- The number is then added to a **do-not-call list** (SQLite table `do_not_call`) with a cooldown of `DNC_COOLDOWN_DAYS` days (default 30).
+- Before every dial, the target number is checked against the list. While the cooldown is active, **no call is placed**; the script returns `outcome=do-not-call` with the block reason and expiry. After the cooldown expires, the number can be called again.
+- The call report shows early hang-ups per day and the number of active do-not-call entries.
+
+This keeps the agent from pestering people who clearly don't want to talk to an AI — a product feature, not a footnote.
+
 ## Hosted judge demo
 
 A public web form lets anyone (including hackathon judges) request a live call from the agent:
